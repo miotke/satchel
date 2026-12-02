@@ -34,7 +34,8 @@ local buttonCount = 0
 	sort          function, or nil for no Sort button
 	extraButton   { icon, tooltip, onClick } for a small button left of Sort, or nil
 	close         function for the close button, or nil to just hide
-	bottomExtra   extra height above the footer for a window's own bar (the bank's tabs), or nil
+	bottomExtra   extra height above the footer for a window's own bar (the bank's tabs), a
+	              function returning it for a bar that can be switched off, or nil
 	masqueGroup   Masque group name for this window's slots
 	onShow        function run before the window draws, or nil
 	onHide        function run after the window hides, or nil
@@ -387,6 +388,12 @@ function Window:UpdateFooter()
 	self.moneyText:SetText(GetMoneyString(GetMoney(), true))
 end
 
+function Window:BottomExtra()
+	local extra = self.config.bottomExtra
+	if type(extra) == "function" then extra = extra() end
+	return extra or 0
+end
+
 function Window:Pins()
 	local pins = ns.db.pins[self.config.orderKey] or {}
 	ns.db.pins[self.config.orderKey] = pins
@@ -538,7 +545,8 @@ function Window:Layout()
 
 	local height = math.max(y, SLOT_SIZE)
 	self.content:SetSize(width, height)
-	local bottom = INSET_BOTTOM + (self.config.bottomExtra or 0)
+	local bottom = INSET_BOTTOM + self:BottomExtra()
+	self.frame.Inset:SetPoint("BOTTOMRIGHT", -6, bottom)
 	self.frame:SetSize(width + PADDING * 2 + 10, height + PADDING * 2 + INSET_TOP + bottom)
 	self:ReSkin()
 	self:UpdateFooter()
@@ -672,7 +680,7 @@ function Window:Build()
 
 	frame.Inset:ClearAllPoints()
 	frame.Inset:SetPoint("TOPLEFT", 4, -INSET_TOP)
-	frame.Inset:SetPoint("BOTTOMRIGHT", -6, INSET_BOTTOM + (config.bottomExtra or 0))
+	frame.Inset:SetPoint("BOTTOMRIGHT", -6, INSET_BOTTOM + self:BottomExtra())
 
 	self.content = CreateFrame("Frame", nil, frame)
 	self.content:SetPoint("TOPLEFT", frame.Inset, "TOPLEFT", PADDING, -PADDING)

@@ -27,6 +27,11 @@ local function SetOption(key, value)
 end
 ns.SetOption = SetOption
 
+local function ToggleBagSlots()
+	SetOption("showBagSlots", not ns.db.showBagSlots)
+	ns.UpdateBagSlots()
+end
+
 function ns.AddOptionsMenu(root)
 	if ns.REAGENT then
 		root:CreateCheckbox("Show reagent bag", function() return ns.db.showReagent end,
@@ -36,6 +41,7 @@ function ns.AddOptionsMenu(root)
 		function() SetOption("questCategory", not ns.db.questCategory) end)
 	root:CreateCheckbox("Swapped items swap categories", function() return ns.db.swapCategories end,
 		function() SetOption("swapCategories", not ns.db.swapCategories) end)
+	root:CreateCheckbox("Show bag slots", function() return ns.db.showBagSlots end, ToggleBagSlots)
 	if ns.KEYRING then
 		root:CreateCheckbox("Show keyring", function() return ns.db.showKeyring end,
 			function() SetOption("showKeyring", not ns.db.showKeyring) end)
@@ -110,13 +116,22 @@ ns.On("PLAYER_LOGIN", function()
 		sort = C_Container.SortBags,
 		extraButton = { icon = "Interface\\Icons\\INV_Misc_Bag_10_Blue", tooltip = "Bank (saved copy)",
 			onClick = function() ns.ToggleBankCopy() end },
+		bottomExtra = function() return ns.db.showBagSlots and ns.BAG_SLOTS_HEIGHT or 0 end,
+		onShow = function() ns.UpdateBagSlots() end,
 		onHide = function()
 			if peekKeyring then peekKeyring = false; backpack.dirty = true end
 			if C_NewItems and C_NewItems.ClearAll then C_NewItems.ClearAll() end
 		end,
 	})
 	ns.backpack = backpack
+	ns.CreateBagSlots(backpack)
 	HideBlizzardBags()
+	-- A bag equipped, swapped or taken off, or its free slots changed.
+	for _, event in ipairs({ "BAG_CONTAINER_UPDATE", "BAG_UPDATE_DELAYED" }) do
+		ns.On(event, function()
+			if backpack:IsShown() then ns.UpdateBagSlots() end
+		end)
+	end
 
 	-- The client flags every carried item as new when it loads the bags at login and on
 	-- /reload. Only items that arrive after that are new, so drop those flags then, and once
@@ -157,6 +172,9 @@ SlashCmdList.SATCHEL = function(input)
 	elseif command == "keyring" then
 		SetOption("showKeyring", not db.showKeyring)
 		ns.Print("keyring " .. (db.showKeyring and "shown" or "hidden"))
+	elseif command == "bagslots" then
+		ToggleBagSlots()
+		ns.Print("bag slots " .. (db.showBagSlots and "shown" or "hidden"))
 	elseif command == "new" and value then
 		if ns.Categories.Create(value) then ns.Print("added category " .. strtrim(value)) end
 	elseif command == "bank" then
@@ -172,6 +190,6 @@ SlashCmdList.SATCHEL = function(input)
 		backpack:SetShown(not backpack:IsShown())
 	else
 		ns.Print("/satchel, /satchel cols <6-30>, /satchel bankcols <6-30>, /satchel scale <0.5-2>, "
-			.. "/satchel reagent, /satchel keyring, /satchel quest, /satchel bank, /satchel new <category>, /satchel perf, /satchel reset")
+			.. "/satchel reagent, /satchel keyring, /satchel bagslots, /satchel quest, /satchel bank, /satchel new <category>, /satchel perf, /satchel reset")
 	end
 end

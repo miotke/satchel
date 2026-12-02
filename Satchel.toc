@@ -12,6 +12,7 @@ Core.lua
 Categories.lua
 Window.lua
 Bags.lua
+BagSlots.lua
 BankTabs.lua
 Bank.lua
 BankCache.lua
