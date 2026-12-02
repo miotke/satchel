@@ -14,6 +14,7 @@ local function obj(name)
     if k == "SetAlpha" then return function(s, a) rawset(s, "_alpha", a) end end
     if k == "GetAlpha" then return function(s) return rawget(s, "_alpha") or 1 end end
     if k == "SetText" then return function(s, v) s._text = v end end
+    if k == "SetTexture" then return function(s, v) rawset(s, "_tex", v) end end
     if k == "SetFormattedText" then return function(s, f, ...) s._text = f:format(...) end end
     if k == "GetText" then return function(s) return s._text or "" end end
     if k == "SetSize" then return function(s, w, h) s._w, s._h = w, h end end
@@ -61,6 +62,16 @@ C_Container = {
   GetContainerItemQuestInfo = function() return { isQuestItem = false } end,
   SetItemSearch = function() end, PickupContainerItem = function(b, s) picked[#picked+1] = b .. ":" .. s end, SortBags = function() end, SortBankBags = function() sortedBank = true end,
 }
+-- Equipped bags: inventory slot 30 + bag; bag 3 is empty.
+C_Container.ContainerIDToInventoryID = function(b) return 30 + b end
+bagIcons = { [31] = 101, [32] = 102, [34] = 104, [35] = 105 }; bagActions = {}
+GetInventoryItemTexture = function(_, inv) return bagIcons[inv] end
+PutItemInBag = function(inv) bagActions[#bagActions+1] = "put:" .. inv end
+PickupBagFromSlot = function(inv) bagActions[#bagActions+1] = "pick:" .. inv end
+tooltip = {}
+GameTooltip = { SetOwner = function() tooltip = {} end, SetText = function(_, t) tooltip[#tooltip+1] = t end,
+  AddLine = function(_, t) tooltip[#tooltip+1] = t end, SetInventoryItem = function(_, _, inv) tooltip[#tooltip+1] = "inv:" .. inv end,
+  Show = function() end }
 newCleared = 0; newItems = {}
 C_NewItems = { ClearAll = function() newCleared = newCleared + 1; newItems = {} end,
   IsNewItem = function(b, s) return newItems[b .. ":" .. s] == true end,
@@ -100,7 +111,7 @@ SlashCmdList = {}
 OKAY, CANCEL, DELETE, BANK = "Okay", "Cancel", "Delete", "Bank"
 
 local ns = {}
-for _, f in ipairs{"Core","Categories","Window","Bags","BankTabs","Bank","BankCache","Perf"} do assert(loadfile(arg[1].."/"..f..".lua"))("Satchel", ns) end
+for _, f in ipairs{"Core","Categories","Window","Bags","BagSlots","BankTabs","Bank","BankCache","Perf"} do assert(loadfile(arg[1].."/"..f..".lua"))("Satchel", ns) end
 local events = frames[2]  -- frames[1] is ns.hidden
 local function flush() local t = timers; timers = {}; for _, f in ipairs(t) do f() end end
 local function fire(e, ...) events._scripts.OnEvent(events, e, ...); flush() end
@@ -119,6 +130,30 @@ bag:SetShown(false); assert(newCleared == 1, "closing clears, like Blizzard"); b
 local function headers(w) local t = {}; for _, h in ipairs(w.headers) do if h:IsShown() then t[#t+1] = h.text:GetText() end end; return table.concat(t, ",") end
 assert(headers(bag) == "", "no headers without categories")
 local h0 = bag.frame._h
+
+-- bag bar: bags 1-4 then the reagent slot, each showing its bag or an empty socket
+local bs = {}; for _, f in ipairs(frames) do if f._scripts.OnDragStart and f._parent and f._parent._parent == bag.frame then bs[#bs+1] = f end end
+assert(#bs == 5, "five bag slots " .. #bs)
+assert(bs[1].icon._tex == 101 and bs[3].icon._tex:match("Slot%-Bag") and bs[5].icon._tex == 105, "bag icons")
+assert(bs[1].count._text == 3 and bs[3].count._text == "", "free slots on equipped bags only")
+bs[1]._scripts.OnEnter(bs[1]); assert(tooltip[1] == "inv:31" and tooltip[3] == "3/18 free", table.concat(tooltip, "|"))
+bs[3]._scripts.OnEnter(bs[3]); assert(tooltip[1] == "Empty bag slot")
+bs[2]._scripts.OnDragStart(bs[2]); assert(bagActions[#bagActions] == "pick:32", "drag a bag off")
+cursor = 4242; bs[3]._scripts.OnReceiveDrag(bs[3]); assert(bagActions[#bagActions] == "put:33", "drop a bag in")
+bs[4]._scripts.OnClick(bs[4]); assert(bagActions[#bagActions] == "put:34", "click with a bag swaps")
+cursor = nil; local nActions = #bagActions; bs[1]._scripts.OnClick(bs[1]); assert(#bagActions == nActions, "plain click does nothing")
+bagIcons[33] = 103; fire("BAG_CONTAINER_UPDATE"); assert(bs[3].icon._tex == 103, "equipping refreshes the bar")
+InCombatLockdown = function() return true end; bs[1]._scripts.OnDragStart(bs[1]); assert(#bagActions == nActions, "locked in combat")
+InCombatLockdown = function() return false end
+-- the bar can be switched off from the gear menu or /satchel bagslots; the window shrinks to match
+local bbar, tall = bs[1]._parent, bag.frame._h
+assert(bbar:IsShown(), "bar on by default")
+MenuUtil.CreateContextMenu(nil, function(_, root) ns.AddOptionsMenu(root) end)
+find(menus[#menus], "Show bag slots").b()
+assert(not ns.db.showBagSlots and not bbar:IsShown() and bag.frame._h == tall - 36, "off: hidden and shorter " .. bag.frame._h)
+bagIcons[31] = 999; fire("BAG_UPDATE_DELAYED"); assert(bs[1].icon._tex ~= 999, "hidden bar skips updates")
+SlashCmdList.SATCHEL("bagslots"); assert(ns.db.showBagSlots and bbar:IsShown() and bag.frame._h == tall and bs[1].icon._tex == 999, "back on")
+bagIcons[31] = 101
 
 -- create category and assign via alt-right-click menu
 items["2:5"] = 111; items["0:1"] = 222; fire("BAG_UPDATE_DELAYED")

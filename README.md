@@ -30,6 +30,14 @@ Drag an item to the spot you want, then Alt+right-click it and choose **Pin to t
 - If a section shrinks below the pin, the item shows in its last slot. If two pins want the same spot, the item that comes first in your bags gets it, and the other takes the next free one.
 - Only the first stack of a pinned item is pinned. The backpack and bank have their own pins.
 
+### Bag slots
+
+Along the bottom of the backpack is a row of your equipped bags, with the reagent bag slot at the end. Each shows its free slots.
+
+- **Hover** a bag for its tooltip and how full it is.
+- **Drop a bag** on a slot, or click it while holding a bag, to equip it or swap it with the one there. **Drag** a bag off to take it out.
+- Turn the row off in the gear menu with **Show bag slots**, or with `/satchel bagslots`.
+
 ### Bank tabs
 
 Below the bank's slots is a row of bank tabs. Each tab after the first holds one bag.
@@ -55,6 +63,7 @@ With [Masque](https://www.curseforge.com/wow/addons/masque) installed, pick a sk
 | `/satchel scale <0.5-2>` | Window scale |
 | `/satchel reagent` | Show or hide the reagent bag (shown by default) |
 | `/satchel quest` | Turn the Quest Items section on or off (on by default) |
+| `/satchel bagslots` | Show or hide the equipped bag slots (shown by default) |
 | `/satchel keyring` | Show or hide the keyring (hidden by default; the keyring button still shows it) |
 | `/satchel bank` | Show the saved copy of your bank |
 | `/satchel new <name>` | Make a category |

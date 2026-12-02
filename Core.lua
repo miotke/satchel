@@ -12,6 +12,7 @@ local DEFAULTS = {
 	scale = 1,
 	showReagent = true,
 	showKeyring = false,
+	showBagSlots = true,
 	questCategory = true,
 	swapCategories = true,
 }

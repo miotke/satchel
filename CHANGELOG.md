@@ -1,5 +1,9 @@
 # Satchel
 
+## Unreleased
+
+- **Your bags, in the backpack.** A row along the bottom of the backpack shows the bags you have equipped and how many free slots each has. Hover one for its tooltip, drag it off to take it out, or drop a bag on a slot to equip or swap it. Turn it off in the gear menu.
+
 ## v0.3.3
 
 - Swapping two items now swaps their categories too. Drop an item from Bags onto one in Tanking and the new one joins Tanking, while the old one goes back to Bags. Turn it off in the gear menu.
