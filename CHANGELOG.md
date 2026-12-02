@@ -1,6 +1,6 @@
 # Satchel
 
-## Unreleased
+## v0.3.4
 
 - **Your bags, in the backpack.** A row along the bottom of the backpack shows the bags you have equipped and how many free slots each has. Hover one for its tooltip, drag it off to take it out, or drop a bag on a slot to equip or swap it. Turn it off in the gear menu.
 
