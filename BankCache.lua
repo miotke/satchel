@@ -19,6 +19,7 @@ end
 local function Cache()
 	return ns.db.bankCache and ns.db.bankCache[Key()]
 end
+ns.BankCopy = Cache
 
 -- Copies the open bank. Bank contents load a moment after the bank opens, so a copy with no
 -- slots yet would wipe a good one; that is never saved.

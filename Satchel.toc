@@ -16,4 +16,5 @@ BagSlots.lua
 BankTabs.lua
 Bank.lua
 BankCache.lua
+ItemCounts.lua
 Perf.lua

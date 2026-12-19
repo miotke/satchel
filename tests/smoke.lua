@@ -80,7 +80,10 @@ questIDs = {}  -- itemID -> true for quest items
 C_Item = { GetItemNameByID = function() return "Shield" end,
   DoesItemExist = function(loc) return socketBags[loc.slot] ~= nil end,
   GetItemIcon = function(loc) return socketBags[loc.slot] end,
-  GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, questIDs[id] and 12 or 4 end }
+  GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, questIDs[id] and 12 or classIDs[id] or 4 end }
+classIDs = {}  -- itemID -> class, for items that aren't armor
+Enum.TooltipDataType = { Item = 0 }
+TooltipDataProcessor = { AddTooltipPostCall = function(_, f) itemTooltipHook = f end }
 local timers = {}
 C_Timer = { After = function(_, f) timers[#timers+1] = f end }
 hooks = {}
@@ -111,7 +114,7 @@ SlashCmdList = {}
 OKAY, CANCEL, DELETE, BANK = "Okay", "Cancel", "Delete", "Bank"
 
 local ns = {}
-for _, f in ipairs{"Core","Categories","Window","Bags","BagSlots","BankTabs","Bank","BankCache","Perf"} do assert(loadfile(arg[1].."/"..f..".lua"))("Satchel", ns) end
+for _, f in ipairs{"Core","Categories","Window","Bags","BagSlots","BankTabs","Bank","BankCache","ItemCounts","Perf"} do assert(loadfile(arg[1].."/"..f..".lua"))("Satchel", ns) end
 local events = frames[2]  -- frames[1] is ns.hidden
 local function flush() local t = timers; timers = {}; for _, f in ipairs(t) do f() end end
 local function fire(e, ...) events._scripts.OnEvent(events, e, ...); flush() end
@@ -354,4 +357,28 @@ for _, w in ipairs(ns.windows) do for _, slots in pairs(w.buttons) do for _, b i
     assert(k:sub(1,1) == "_" or k == "decoration" or k == "satchelBag" or k == "satchelSlot", "clickable button field " .. k)
   end
 end end end
+-- item tooltips: consumables and reagents count every stack in the bags, then with the bank copy
+for k in pairs(items) do items[k] = nil end
+items["0:2"] = 111; items["1:3"] = 111; items["5:1"] = 111; items["0:4"] = 222; items["-2:1"] = 111
+fire("BAG_UPDATE_DELAYED")
+local lines = {}
+local tip = { AddLine = function() end, AddDoubleLine = function(_, l, r) lines[#lines+1] = l .. "=" .. r end }
+local function hover(id) lines = {}; itemTooltipHook(tip, { id = id }); return table.concat(lines, ",") end
+assert(hover(111) == "", "armor isn't counted")
+classIDs[111] = 7; classIDs[222] = 0; classIDs[333] = 5
+assert(hover(111) == "In bags=6,Bags + bank=8", "trade goods: bags and reagent bag, not keyring; bank adds 2 " .. hover(111))
+assert(hover(222) == "In bags=2", "nothing banked, no bank line " .. hover(222))
+assert(hover(333) == "", "none anywhere, no lines")
+items["2:2"] = 222; assert(hover(222) == "In bags=2", "counts hold until the bags change")
+fire("BAG_UPDATE_DELAYED"); assert(hover(222) == "In bags=4", hover(222))
+items["0:2"], items["1:3"], items["5:1"] = nil, nil, nil; fire("BAG_UPDATE_DELAYED")
+assert(hover(111) == "Bags + bank=2", "banked only " .. hover(111))
+SatchelDB.bankCache["Me-Realm"] = { saved = 0, slots = { { 111, 20 }, false, { 111, 20 } } }
+assert(hover(111) == "Bags + bank=40", "a new copy is recounted " .. hover(111))
+-- on by default; off from the gear menu or /satchel counts
+MenuUtil.CreateContextMenu(nil, function(_, root) ns.AddOptionsMenu(root) end)
+local countsBox = find(menus[#menus], "Item counts in tooltips"); assert(countsBox.a(), "on by default")
+countsBox.b(); assert(not ns.db.itemCounts and hover(111) == "", "off: no lines")
+SlashCmdList.SATCHEL("counts"); assert(ns.db.itemCounts and hover(111) == "Bags + bank=40", "back on")
+
 print("ok", created)
