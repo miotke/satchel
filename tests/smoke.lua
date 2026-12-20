@@ -18,6 +18,7 @@ local function obj(name)
     if k == "SetFormattedText" then return function(s, f, ...) s._text = f:format(...) end end
     if k == "GetText" then return function(s) return s._text or "" end end
     if k == "SetSize" then return function(s, w, h) s._w, s._h = w, h end end
+    if k == "SetVertexColor" then return function(s, r, g, b) rawset(s, "_color", { r, g, b }) end end
     if k == "SetAtlas" then return function() return true end end
     if k == "GetParent" then return function(s) return rawget(s, "_parent") end end
     if k == "CreateAnimationGroup" or k == "CreateAnimation" then return function() return obj() end end
@@ -27,7 +28,7 @@ local function obj(name)
     if k == "GetFrameLevel" then return function() return 1 end end
     if k == "CreateTexture" or k == "CreateFontString" then return function() return obj() end end
     if k == "GetPoint" then return function() return "CENTER", nil, "CENTER", 1, 2 end end
-    if k == "Inset" or k == "CloseButton" or k == "ItemContextOverlay" or k == "NewItemTexture" or k == "BattlepayItemTexture" then
+    if k == "Inset" or k == "CloseButton" or k == "ItemContextOverlay" or k == "NewItemTexture" or k == "BattlepayItemTexture" or k == "IconQuestTexture" then
       local c = rawget(t, "_children"); c = c or {}; rawset(t, "_children", c); c[k] = c[k] or obj(); return c[k]
     end
     return function() end
@@ -395,12 +396,14 @@ questObjectives[50] = { { type = "item", text = "1/8 Item900", numFulfilled = 1,
   { type = "monster", text = "0/4 Item901 slain", numFulfilled = 0, numRequired = 4 } }
 fire("QUEST_LOG_UPDATE")
 assert(qa.satchelQuest:IsShown() and qa.satchelQuestText:GetText() == "1/8", "objective item marked")
+assert(qa.satchelQuest._color[3] == 1 and qa.satchelQuest._color[1] < 0.5, "blue while needed")
+assert(not qa.IconQuestTexture:IsShown(), "Blizzard's gold quest border hidden under it")
 assert(not qb.satchelQuest, "a monster objective marks nothing")
 -- frequent log updates with no change in objectives redraw nothing
 infoCalls = 0; fire("QUEST_LOG_UPDATE"); assert(infoCalls == 0, "unchanged log redrew")
 -- progress and completion; a second quest wanting the same item shows the one still short
 questObjectives[50][1].numFulfilled = 8; questObjectives[50][1].text = "8/8 Item900"; fire("QUEST_LOG_UPDATE")
-assert(qa.satchelQuestText:GetText() == "8/8", "complete")
+assert(qa.satchelQuestText:GetText() == "8/8" and qa.satchelQuest._color[2] == 1, "complete is green")
 questLog[3] = { title = "Other", questID = 51 }; questObjectives[51] = { { type = "item", text = "Item900: 2/5", numFulfilled = 2, numRequired = 5 } }
 fire("QUEST_LOG_UPDATE"); assert(qa.satchelQuestText:GetText() == "2/5", "unfinished one wins, retail text format too")
 -- off from the gear menu or /satchel questitems; dropped quests unmark
@@ -409,5 +412,32 @@ local qBox = find(menus[#menus], "Highlight items for your quests"); assert(qBox
 qBox.b(); assert(not qa.satchelQuest:IsShown() and not qa.satchelQuestText:IsShown(), "off")
 SlashCmdList.SATCHEL("questitems"); assert(qa.satchelQuest:IsShown(), "back on")
 questLog[2], questLog[3] = nil, nil; fire("QUEST_LOG_UPDATE"); assert(not qa.satchelQuest:IsShown(), "abandoned quest unmarks")
+
+-- quest items leave Quest Items one way: put anywhere else, they never gather back
+local function questSection(b) return bag.inQuestItems[b] == true end
+for k in pairs(items) do items[k] = nil end
+questIDs[902] = true; items["0:1"] = 900; items["0:2"] = 901; items["0:3"] = 902; items["0:4"] = 444; fire("BAG_UPDATE_DELAYED")
+local q900, q901, q902, b444 = bag.buttons[0][1], bag.buttons[0][2], bag.buttons[0][3], bag.buttons[0][4]
+assert(questSection(q900) and questSection(q901) and not questSection(b444), "quest items gather")
+-- dropped on the Bags header: stays in Bags
+local bagsHeader; for _, h in ipairs(bag.headers) do if h:IsShown() and h.text:GetText() == "Bags" then bagsHeader = h end end
+cursor = 900; bagsHeader._scripts.OnReceiveDrag(bagsHeader)
+assert(not questSection(q900) and ns.db.questItemsOut[900], "out via the Bags header")
+-- put in a category, then taken out again: back to Bags, not Quest Items
+ns.Categories.Assign(901, 2); ns.Categories.Assign(901, nil)
+assert(not questSection(q901), "out via a category")
+-- dropped on a Bags item, even with category swaps off
+ns.db.swapCategories = false
+cursor = 902; b444._hooks.OnEnter(b444); cursor = nil; b444._hooks.OnReceiveDrag(b444)
+items["0:3"], items["0:4"] = 444, 902; fire("BAG_UPDATE_DELAYED")
+assert(not questSection(b444) and ns.db.questItemsOut[902], "out by dropping on a Bags slot")
+ns.db.swapCategories = true
+-- moving within Quest Items keeps it there
+questIDs[903] = true; questIDs[904] = true; items["1:1"] = 903; items["1:2"] = 904; fire("BAG_UPDATE_DELAYED")
+local q903, q904 = bag.buttons[1][1], bag.buttons[1][2]
+cursor = 903; q904._hooks.OnEnter(q904); cursor = nil; q904._hooks.OnReceiveDrag(q904)
+assert(not ns.db.questItemsOut[903] and questSection(q903), "quest to quest stays")
+-- non-quest items are never recorded
+ns.Categories.Assign(444, 2); ns.Categories.Assign(444, nil); assert(not ns.db.questItemsOut[444])
 
 print("ok", created)
