@@ -41,7 +41,7 @@ local buttonCount = 0
 	onHide        function run after the window hides, or nil
 ]]
 function ns.CreateWindow(config)
-	local self = setmetatable({ config = config, holders = {}, buttons = {}, headers = {}, dirty = true }, Window)
+	local self = setmetatable({ config = config, holders = {}, buttons = {}, headers = {}, inQuestItems = {}, dirty = true }, Window)
 	if Masque and config.masqueGroup then self.masque = Masque:Group("Satchel", config.masqueGroup) end
 	self:Build()
 	table.insert(ns.windows, self)
@@ -69,13 +69,13 @@ function Window:Holder(bag)
 end
 
 -- Putting an item onto another one swaps them, and the two trade categories too: drop a Bags
--- item on a Tanking one and the new one is Tanking now. Blizzard's handler runs before these
--- hooks and changes the cursor, so what was held over which item is noted on the way in (a
+-- item on a Tanking one and the new one is Tanking now. A quest item dropped on any slot
+-- outside Quest Items leaves that section for good. Blizzard's handler runs before these
+-- hooks and changes the cursor, so what was held over which slot is noted on the way in (a
 -- drag enters the slot, a click presses it) and acted on after the drop.
 local pendingSwap = {}
 
 local function NoteSwap(button)
-	if not ns.db.swapCategories then return end
 	local kind, held = GetCursorInfo()
 	local target = C_Container.GetContainerItemID(button.satchelBag, button.satchelSlot)
 	pendingSwap.button = button
@@ -85,12 +85,14 @@ end
 
 local function FinishSwap(button)
 	local held, target = pendingSwap.held, pendingSwap.target
-	if not ns.db.swapCategories or pendingSwap.button ~= button or not held or not target or held == target then return end
+	if pendingSwap.button ~= button or not held or held == target then return end
 	pendingSwap.held = nil
 	-- Still holding it: the drop didn't happen.
 	local kind, now = GetCursorInfo()
 	if kind == "item" and now == held then return end
-	ns.Categories.Swap(held, target)
+	local window = button:GetParent().window
+	if not window.inQuestItems[button] then ns.LeaveQuestItems(held) end
+	if target and ns.db.swapCategories then ns.Categories.Swap(held, target) end
 end
 
 local function OnItemMouseDown(button, mouse)
@@ -193,7 +195,8 @@ local function SetPinned(button, pinned)
 end
 
 -- A border and progress ("1/8") on an item a quest in the log asks for (QuestItems.lua):
--- gold while the quest still wants more, green once it has enough. Made on first use.
+-- blue while the quest still wants more, green once it has enough. Made on first use.
+-- Blizzard's gold quest border is hidden under it.
 local function SetQuestObjective(visual, fulfilled, required)
 	local mark = visual.satchelQuest
 	if not fulfilled then
@@ -209,11 +212,12 @@ local function SetQuestObjective(visual, fulfilled, required)
 		text:SetPoint("TOPLEFT", 2, -2)
 		visual.satchelQuestText = text
 	end
+	if visual.IconQuestTexture then visual.IconQuestTexture:Hide() end
 	local done = fulfilled >= required
-	if done then mark:SetVertexColor(0.2, 1, 0.2) else mark:SetVertexColor(1, 0.82, 0) end
+	if done then mark:SetVertexColor(0.2, 1, 0.2) else mark:SetVertexColor(0.25, 0.6, 1) end
 	mark:Show()
 	visual.satchelQuestText:SetText(fulfilled .. "/" .. required)
-	if done then visual.satchelQuestText:SetTextColor(0.2, 1, 0.2) else visual.satchelQuestText:SetTextColor(1, 0.82, 0) end
+	if done then visual.satchelQuestText:SetTextColor(0.2, 1, 0.2) else visual.satchelQuestText:SetTextColor(0.25, 0.6, 1) end
 	visual.satchelQuestText:Show()
 end
 
@@ -467,6 +471,11 @@ local QUEST_LABEL = "Quest Items"
 -- looked up once per session.
 local questItems = {}
 
+-- Called whenever the player puts an item somewhere: a quest item then never goes back.
+function ns.LeaveQuestItems(itemID)
+	if itemID and questItems[itemID] then ns.db.questItemsOut[itemID] = true end
+end
+
 local function IsQuestItem(itemID, bag, slot)
 	local known = questItems[itemID]
 	if known ~= nil then return known end
@@ -496,7 +505,9 @@ function Window:Groups()
 				itemOf[button] = itemID
 				local id = ns.Categories.Of(itemID)
 				local target = id and byKey[ns.Categories.Key(id)] or group
-				if not id and quest and itemID and IsQuestItem(itemID, bag, slot) then target = quest end
+				if not id and quest and itemID and IsQuestItem(itemID, bag, slot) and not ns.db.questItemsOut[itemID] then
+					target = quest
+				end
 				table.insert(target.buttons, button)
 			end
 		end
@@ -531,6 +542,7 @@ function Window:Layout()
 	local groups, used, labelled = self:Groups()
 	local y, headerCount, placed = 0, 0, 0
 	self.positions = {}
+	self.inQuestItems = {}
 
 	for index, group in ipairs(groups) do
 		placed = placed + #group.buttons
@@ -555,6 +567,7 @@ function Window:Layout()
 			button:SetPoint("TOPLEFT", self.content, "TOPLEFT", col * step, -(y + row * step))
 			button:Show(); button.decoration:Show()
 			self.positions[button] = n
+			self.inQuestItems[button] = group.auto
 			SetPinned(button, group.pinned[button] == true)
 			self:UpdateButton(button)
 		end

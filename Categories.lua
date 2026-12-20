@@ -40,6 +40,7 @@ end
 
 -- Puts itemID in the category with id, or in none when id is nil.
 function Categories.Assign(itemID, id)
+	ns.LeaveQuestItems(itemID)
 	for _, category in ipairs(ns.db.categories) do category.items[itemID] = nil end
 	local category = id and Categories.Get(id)
 	if category then category.items[itemID] = true end
@@ -54,8 +55,8 @@ function Categories.Swap(firstID, secondID)
 	for _, category in ipairs(ns.db.categories) do
 		category.items[firstID], category.items[secondID] = nil, nil
 	end
-	if second then Categories.Get(second).items[firstID] = true end
-	if first then Categories.Get(first).items[secondID] = true end
+	if second then Categories.Get(second).items[firstID] = true; ns.LeaveQuestItems(firstID) end
+	if first then Categories.Get(first).items[secondID] = true; ns.LeaveQuestItems(secondID) end
 	itemIndex = nil
 	ns.RefreshAll()
 end

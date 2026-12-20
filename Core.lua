@@ -79,6 +79,8 @@ ns.On("ADDON_LOADED", function(name)
 	ns.db.order = ns.db.order or {}
 	-- { backpack = { [itemID] = position in its group }, bank = { ... } }
 	ns.db.pins = ns.db.pins or {}
+	-- { [itemID] = true }: quest items the player moved out of Quest Items, for good.
+	ns.db.questItemsOut = ns.db.questItemsOut or {}
 	-- Left by earlier test builds: a perf log and a flag that are no longer used.
 	ns.db.clearedNewItems = nil
 	ns.db.perfLog = nil

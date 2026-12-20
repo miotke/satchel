@@ -1,5 +1,10 @@
 # Satchel
 
+## v0.3.7
+
+- Items for your quests are marked in blue now, and the game's gold quest border no longer shows under the mark.
+- **Quest items move out for good.** Drag a quest item out of Quest Items, to a category, the Bags header or any other slot, and it stays where you put it.
+
 ## v0.3.6
 
 - **Quest items you still need.** Items a quest in your log asks for get a gold border and your progress, like `1/8`, turning green once you have enough. Turn it off in the gear menu or with `/satchel questitems`.

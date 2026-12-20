@@ -17,7 +17,7 @@ Make your own categories, like "Tanking", and put items in them. A category is a
 - **Alt+right-click** an item to pick its category, make a new one, or take it out.
 - **Drag** an item onto a category's header to add it, or onto the Bags header to take it out.
 - Items belong to a category by item ID, so an item goes back to its category whenever it returns to your bags, for example after you unequip it.
-- **Quest Items** is a built-in section that gathers quest items on its own and always sits at the bottom. A category you put an item in wins over it. Turn it off in the gear menu or with `/satchel quest`.
+- **Quest Items** is a built-in section that gathers quest items on its own and always sits at the bottom. A category you put an item in wins over it. Moving a quest item out, to a category, the Bags header or a slot outside Quest Items, is for good: it won't gather back. Turn it off in the gear menu or with `/satchel quest`.
 - **Right-click** any header to move that section up or down. Categories, Bags, Reagents and Keyring can go in any order, and the backpack and bank each keep their own.
 - Rename, move and delete categories in the gear menu under Categories, too.
 - Drop an item onto one in a category and the two swap categories as well as places. Turn this off in the gear menu with **Swapped items swap categories**.
@@ -51,7 +51,7 @@ Each time you visit a banker, Satchel saves a copy of your bank for that charact
 
 ### Quest items
 
-Items a quest in your log asks for get a gold border and your progress in the corner, like `1/8`. Once you have enough, they turn green. Drop the quest and the mark goes away. Items a quest only mentions, like a letter to deliver, aren't marked. Turn it off in the gear menu with **Highlight items for your quests**, or with `/satchel questitems`.
+Items a quest in your log asks for get a blue border and your progress in the corner, like `1/8`. Once you have enough, they turn green. Drop the quest and the mark goes away. Items a quest only mentions, like a letter to deliver, aren't marked. Turn it off in the gear menu with **Highlight items for your quests**, or with `/satchel questitems`.
 
 ### Item counts
 
