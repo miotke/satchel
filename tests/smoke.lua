@@ -83,6 +83,10 @@ C_Item = { GetItemNameByID = function() return "Shield" end,
   GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, questIDs[id] and 12 or classIDs[id] or 4 end }
 classIDs = {}  -- itemID -> class, for items that aren't armor
 Enum.TooltipDataType = { Item = 0 }
+-- quest log: entries are headers or quests; objectives per questID
+questLog = { { title = "Zone", isHeader = true } }; questObjectives = {}
+C_QuestLog = { GetNumQuestLogEntries = function() return #questLog end, GetInfo = function(i) return questLog[i] end,
+  GetQuestObjectives = function(id) return questObjectives[id] end }
 TooltipDataProcessor = { AddTooltipPostCall = function(_, f) itemTooltipHook = f end }
 local timers = {}
 C_Timer = { After = function(_, f) timers[#timers+1] = f end }
@@ -114,7 +118,7 @@ SlashCmdList = {}
 OKAY, CANCEL, DELETE, BANK = "Okay", "Cancel", "Delete", "Bank"
 
 local ns = {}
-for _, f in ipairs{"Core","Categories","Window","Bags","BagSlots","BankTabs","Bank","BankCache","ItemCounts","Perf"} do assert(loadfile(arg[1].."/"..f..".lua"))("Satchel", ns) end
+for _, f in ipairs{"Core","Categories","Window","Bags","BagSlots","BankTabs","Bank","BankCache","ItemCounts","QuestItems","Perf"} do assert(loadfile(arg[1].."/"..f..".lua"))("Satchel", ns) end
 local events = frames[2]  -- frames[1] is ns.hidden
 local function flush() local t = timers; timers = {}; for _, f in ipairs(t) do f() end end
 local function fire(e, ...) events._scripts.OnEvent(events, e, ...); flush() end
@@ -380,5 +384,30 @@ MenuUtil.CreateContextMenu(nil, function(_, root) ns.AddOptionsMenu(root) end)
 local countsBox = find(menus[#menus], "Item counts in tooltips"); assert(countsBox.a(), "on by default")
 countsBox.b(); assert(not ns.db.itemCounts and hover(111) == "", "off: no lines")
 SlashCmdList.SATCHEL("counts"); assert(ns.db.itemCounts and hover(111) == "Bags + bank=40", "back on")
+
+-- quest items: an item a quest in the log asks for gets a border and its progress
+for k in pairs(items) do items[k] = nil end
+items["0:1"] = 900; items["0:2"] = 901; fire("BAG_UPDATE_DELAYED")
+local qa, qb = bag.buttons[0][1].decoration, bag.buttons[0][2].decoration
+assert(not (qa.satchelQuest and qa.satchelQuest:IsShown()), "nothing in the log yet")
+questLog[2] = { title = "Smuggler's Paradise", questID = 50 }
+questObjectives[50] = { { type = "item", text = "1/8 Item900", numFulfilled = 1, numRequired = 8 },
+  { type = "monster", text = "0/4 Item901 slain", numFulfilled = 0, numRequired = 4 } }
+fire("QUEST_LOG_UPDATE")
+assert(qa.satchelQuest:IsShown() and qa.satchelQuestText:GetText() == "1/8", "objective item marked")
+assert(not qb.satchelQuest, "a monster objective marks nothing")
+-- frequent log updates with no change in objectives redraw nothing
+infoCalls = 0; fire("QUEST_LOG_UPDATE"); assert(infoCalls == 0, "unchanged log redrew")
+-- progress and completion; a second quest wanting the same item shows the one still short
+questObjectives[50][1].numFulfilled = 8; questObjectives[50][1].text = "8/8 Item900"; fire("QUEST_LOG_UPDATE")
+assert(qa.satchelQuestText:GetText() == "8/8", "complete")
+questLog[3] = { title = "Other", questID = 51 }; questObjectives[51] = { { type = "item", text = "Item900: 2/5", numFulfilled = 2, numRequired = 5 } }
+fire("QUEST_LOG_UPDATE"); assert(qa.satchelQuestText:GetText() == "2/5", "unfinished one wins, retail text format too")
+-- off from the gear menu or /satchel questitems; dropped quests unmark
+MenuUtil.CreateContextMenu(nil, function(_, root) ns.AddOptionsMenu(root) end)
+local qBox = find(menus[#menus], "Highlight items for your quests"); assert(qBox.a(), "on by default")
+qBox.b(); assert(not qa.satchelQuest:IsShown() and not qa.satchelQuestText:IsShown(), "off")
+SlashCmdList.SATCHEL("questitems"); assert(qa.satchelQuest:IsShown(), "back on")
+questLog[2], questLog[3] = nil, nil; fire("QUEST_LOG_UPDATE"); assert(not qa.satchelQuest:IsShown(), "abandoned quest unmarks")
 
 print("ok", created)

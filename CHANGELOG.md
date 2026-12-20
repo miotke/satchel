@@ -1,5 +1,9 @@
 # Satchel
 
+## v0.3.6
+
+- **Quest items you still need.** Items a quest in your log asks for get a gold border and your progress, like `1/8`, turning green once you have enough. Turn it off in the gear menu or with `/satchel questitems`.
+
 ## v0.3.5
 
 - **Item counts in tooltips.** Hover a consumable or crafting reagent to see how many you carry across all your stacks, and how many counting your bank too. Turn it off in the gear menu or with `/satchel counts`.

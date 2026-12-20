@@ -17,4 +17,5 @@ BankTabs.lua
 Bank.lua
 BankCache.lua
 ItemCounts.lua
+QuestItems.lua
 Perf.lua

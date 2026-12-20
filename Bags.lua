@@ -42,6 +42,8 @@ function ns.AddOptionsMenu(root)
 	root:CreateCheckbox("Swapped items swap categories", function() return ns.db.swapCategories end,
 		function() SetOption("swapCategories", not ns.db.swapCategories) end)
 	root:CreateCheckbox("Show bag slots", function() return ns.db.showBagSlots end, ToggleBagSlots)
+	root:CreateCheckbox("Highlight items for your quests", function() return ns.db.questHighlight end,
+		function() SetOption("questHighlight", not ns.db.questHighlight) end)
 	root:CreateCheckbox("Item counts in tooltips", function() return ns.db.itemCounts end,
 		function() ns.db.itemCounts = not ns.db.itemCounts end)
 	if ns.KEYRING then
@@ -177,6 +179,9 @@ SlashCmdList.SATCHEL = function(input)
 	elseif command == "bagslots" then
 		ToggleBagSlots()
 		ns.Print("bag slots " .. (db.showBagSlots and "shown" or "hidden"))
+	elseif command == "questitems" then
+		SetOption("questHighlight", not db.questHighlight)
+		ns.Print("quest item highlight " .. (db.questHighlight and "on" or "off"))
 	elseif command == "counts" then
 		db.itemCounts = not db.itemCounts
 		ns.Print("item counts in tooltips " .. (db.itemCounts and "on" or "off"))
@@ -195,6 +200,6 @@ SlashCmdList.SATCHEL = function(input)
 		backpack:SetShown(not backpack:IsShown())
 	else
 		ns.Print("/satchel, /satchel cols <6-30>, /satchel bankcols <6-30>, /satchel scale <0.5-2>, "
-			.. "/satchel reagent, /satchel keyring, /satchel bagslots, /satchel counts, /satchel quest, /satchel bank, /satchel new <category>, /satchel perf, /satchel reset")
+			.. "/satchel reagent, /satchel keyring, /satchel bagslots, /satchel counts, /satchel questitems, /satchel quest, /satchel bank, /satchel new <category>, /satchel perf, /satchel reset")
 	end
 end

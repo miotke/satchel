@@ -16,6 +16,7 @@ local DEFAULTS = {
 	questCategory = true,
 	swapCategories = true,
 	itemCounts = true,
+	questHighlight = true,
 }
 
 ns.REAGENT = Enum.BagIndex and Enum.BagIndex.ReagentBag
