@@ -192,6 +192,31 @@ local function SetPinned(button, pinned)
 	decoration.satchelPin:SetShown(pinned)
 end
 
+-- A border and progress ("1/8") on an item a quest in the log asks for (QuestItems.lua):
+-- gold while the quest still wants more, green once it has enough. Made on first use.
+local function SetQuestObjective(visual, fulfilled, required)
+	local mark = visual.satchelQuest
+	if not fulfilled then
+		if mark then mark:Hide(); visual.satchelQuestText:Hide() end
+		return
+	end
+	if not mark then
+		mark = visual:CreateTexture(nil, "OVERLAY", nil, 5)
+		mark:SetAllPoints()
+		mark:SetTexture("Interface\\Common\\WhiteIconFrame")
+		visual.satchelQuest = mark
+		local text = visual:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+		text:SetPoint("TOPLEFT", 2, -2)
+		visual.satchelQuestText = text
+	end
+	local done = fulfilled >= required
+	if done then mark:SetVertexColor(0.2, 1, 0.2) else mark:SetVertexColor(1, 0.82, 0) end
+	mark:Show()
+	visual.satchelQuestText:SetText(fulfilled .. "/" .. required)
+	if done then visual.satchelQuestText:SetTextColor(0.2, 1, 0.2) else visual.satchelQuestText:SetTextColor(1, 0.82, 0) end
+	visual.satchelQuestText:Show()
+end
+
 -- The new-item glow, drawn by Satchel from the client's new-item flag: Blizzard's own glow
 -- does not show on the decoration on Forever. It pulses like Blizzard's.
 local function SetNewItem(visual, isNew, quality)
@@ -247,6 +272,7 @@ function Window:UpdateButton(button)
 			visual:UpdateQuestItem(false)
 		end
 	end
+	SetQuestObjective(visual, ns.QuestObjective(info and info.hyperlink))
 	if visual.SetMatchesSearch then visual:SetMatchesSearch(not (info and info.isFiltered)) end
 	if visual.SetReadable then visual:SetReadable(info and info.isReadable) end
 end
@@ -767,6 +793,8 @@ local function ScheduleAll(work)
 		for _, window in ipairs(ns.windows) do window:Schedule(work) end
 	end
 end
+
+ns.UpdateAllWindows = ScheduleAll("update")
 
 ns.On("PLAYER_LOGIN", function()
 	ns.On("BAG_UPDATE_DELAYED", ScheduleAll("layout"))

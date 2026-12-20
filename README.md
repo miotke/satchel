@@ -49,6 +49,10 @@ Below the bank's slots is a row of bank tabs. Each tab after the first holds one
 
 Each time you visit a banker, Satchel saves a copy of your bank for that character. Away from the bank, open it with the bag button next to Sort, or `/satchel bank`. It's read-only: hover for tooltips, shift-click to link, and search to find an item. The footer shows how old the copy is.
 
+### Quest items
+
+Items a quest in your log asks for get a gold border and your progress in the corner, like `1/8`. Once you have enough, they turn green. Drop the quest and the mark goes away. Items a quest only mentions, like a letter to deliver, aren't marked. Turn it off in the gear menu with **Highlight items for your quests**, or with `/satchel questitems`.
+
 ### Item counts
 
 Hover a consumable or crafting reagent anywhere and its tooltip shows how many you carry across all your stacks (**In bags**), and how many you have counting your bank too (**Bags + bank**). The bank count comes from the saved copy of your bank, so it's as fresh as your last visit to a banker. Turn it off in the gear menu with **Item counts in tooltips**, or with `/satchel counts`.
@@ -68,6 +72,7 @@ With [Masque](https://www.curseforge.com/wow/addons/masque) installed, pick a sk
 | `/satchel reagent` | Show or hide the reagent bag (shown by default) |
 | `/satchel quest` | Turn the Quest Items section on or off (on by default) |
 | `/satchel bagslots` | Show or hide the equipped bag slots (shown by default) |
+| `/satchel questitems` | Turn the quest item highlight on or off (on by default) |
 | `/satchel counts` | Turn item counts in tooltips on or off (on by default) |
 | `/satchel keyring` | Show or hide the keyring (hidden by default; the keyring button still shows it) |
 | `/satchel bank` | Show the saved copy of your bank |
