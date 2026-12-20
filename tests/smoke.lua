@@ -87,8 +87,14 @@ Enum.TooltipDataType = { Item = 0 }
 -- quest log: entries are headers or quests; objectives per questID
 questLog = { { title = "Zone", isHeader = true } }; questObjectives = {}
 C_QuestLog = { GetNumQuestLogEntries = function() return #questLog end, GetInfo = function(i) return questLog[i] end,
-  GetQuestObjectives = function(id) return questObjectives[id] end }
-TooltipDataProcessor = { AddTooltipPostCall = function(_, f) itemTooltipHook = f end }
+  GetQuestObjectives = function(id) return questObjectives[id] end,
+  GetSelectedQuest = function() return selectedQuest end, SetSelectedQuest = function(id) selectedQuest = id end }
+questSpecial, questText, textReads = {}, {}, 0  -- log index -> usable item link; questID -> text
+GetQuestLogSpecialItemInfo = function(i) return questSpecial[i] end
+GetQuestLogQuestText = function() textReads = textReads + 1; return questText[selectedQuest] or "", "" end
+tooltipHooks = {}
+TooltipDataProcessor = { AddTooltipPostCall = function(_, f) tooltipHooks[#tooltipHooks+1] = f end }
+function itemTooltipHook(tip, data) for _, f in ipairs(tooltipHooks) do f(tip, data) end end
 local timers = {}
 C_Timer = { After = function(_, f) timers[#timers+1] = f end }
 hooks = {}
@@ -395,7 +401,7 @@ questLog[2] = { title = "Smuggler's Paradise", questID = 50 }
 questObjectives[50] = { { type = "item", text = "1/8 Item900", numFulfilled = 1, numRequired = 8 },
   { type = "monster", text = "0/4 Item901 slain", numFulfilled = 0, numRequired = 4 } }
 fire("QUEST_LOG_UPDATE")
-assert(qa.satchelQuest:IsShown() and qa.satchelQuestText:GetText() == "1/8", "objective item marked")
+assert(qa.satchelQuest:IsShown() and qa.satchelQuest.text:GetText() == "1/8", "objective item marked")
 assert(qa.satchelQuest._color[3] == 1 and qa.satchelQuest._color[1] < 0.5, "blue while needed")
 assert(not qa.IconQuestTexture:IsShown(), "Blizzard's gold quest border hidden under it")
 assert(not qb.satchelQuest, "a monster objective marks nothing")
@@ -403,15 +409,47 @@ assert(not qb.satchelQuest, "a monster objective marks nothing")
 infoCalls = 0; fire("QUEST_LOG_UPDATE"); assert(infoCalls == 0, "unchanged log redrew")
 -- progress and completion; a second quest wanting the same item shows the one still short
 questObjectives[50][1].numFulfilled = 8; questObjectives[50][1].text = "8/8 Item900"; fire("QUEST_LOG_UPDATE")
-assert(qa.satchelQuestText:GetText() == "8/8" and qa.satchelQuest._color[2] == 1, "complete is green")
+assert(qa.satchelQuest.text:GetText() == "8/8" and qa.satchelQuest._color[2] == 1, "complete is green")
 questLog[3] = { title = "Other", questID = 51 }; questObjectives[51] = { { type = "item", text = "Item900: 2/5", numFulfilled = 2, numRequired = 5 } }
-fire("QUEST_LOG_UPDATE"); assert(qa.satchelQuestText:GetText() == "2/5", "unfinished one wins, retail text format too")
+fire("QUEST_LOG_UPDATE"); assert(qa.satchelQuest.text:GetText() == "2/5", "unfinished one wins, retail text format too")
 -- off from the gear menu or /satchel questitems; dropped quests unmark
 MenuUtil.CreateContextMenu(nil, function(_, root) ns.AddOptionsMenu(root) end)
 local qBox = find(menus[#menus], "Highlight items for your quests"); assert(qBox.a(), "on by default")
-qBox.b(); assert(not qa.satchelQuest:IsShown() and not qa.satchelQuestText:IsShown(), "off")
+qBox.b(); assert(not qa.satchelQuest:IsShown() and not qa.satchelQuest.text:IsShown(), "off")
 SlashCmdList.SATCHEL("questitems"); assert(qa.satchelQuest:IsShown(), "back on")
 questLog[2], questLog[3] = nil, nil; fire("QUEST_LOG_UPDATE"); assert(not qa.satchelQuest:IsShown(), "abandoned quest unmarks")
+
+-- usable quest items and delivery items named loosely in the quest text are kept too
+for k in pairs(items) do items[k] = nil end
+questIDs[910] = true; questIDs[911] = true; questIDs[912] = true
+items["0:1"] = 910; items["0:2"] = 911; items["0:3"] = 912; items["0:4"] = 913; fire("BAG_UPDATE_DELAYED")
+local itemName = { [910] = "Makeshift Stickin' Spear", [911] = "Fizzle Brassbolts' Letter", [912] = "Sigil Fragment", [913] = "Fizzle Letter" }
+local plainInfo = C_Container.GetContainerItemInfo
+C_Container.GetContainerItemInfo = function(b, s) local i = plainInfo(b, s)
+  if i and itemName[i.itemID] then i.hyperlink = "|Hitem:" .. i.itemID .. "|h[" .. itemName[i.itemID] .. "]|h" end; return i end
+selectedQuest = 77
+questLog = { { title = "Zone", isHeader = true }, { title = "Stick 'Em", questID = 60 }, { title = "Martek the Exiled", questID = 61 } }
+questObjectives = { [60] = { { type = "monster", text = "0/10 Freshwater Crocolisk impaled" } }, [61] = { { type = "log", text = "Bring Fizzle's Letter to Martek." } } }
+questSpecial[2] = "|cffffffff|Hitem:910|h[Makeshift Stickin' Spear]|h|r"
+questText[61] = "Take him this letter. Bring Fizzle's Letter to Martek the Exiled in the Badlands."
+fire("QUEST_LOG_UPDATE")
+assert(selectedQuest == 77, "the player's selected quest is put back")
+local d1, d2, d3, d4 = bag.buttons[0][1].decoration, bag.buttons[0][2].decoration, bag.buttons[0][3].decoration, bag.buttons[0][4].decoration
+assert(d1.satchelQuest:IsShown() and not d1.satchelQuest.text:IsShown(), "usable item kept, no progress")
+assert(d1.satchelQuest.glow:IsShown() and d1.satchelQuest._color[3] == 1, "blue glow")
+assert(d2.satchelQuest and d2.satchelQuest:IsShown(), "delivery item matched from text, 2 of 3 words")
+assert(not (d3.satchelQuest and d3.satchelQuest:IsShown()), "Sigil Fragment: no quest mentions it")
+assert(not (d4.satchelQuest and d4.satchelQuest:IsShown()), "text matches only quest items")
+local reads = textReads; fire("QUEST_LOG_UPDATE"); assert(textReads == reads, "quest text read once")
+-- the tooltip says which quest
+local tlines = {}; local ttip = { AddLine = function(_, t) tlines[#tlines+1] = t end, AddDoubleLine = function() end }
+local plainName = C_Item.GetItemNameByID; C_Item.GetItemNameByID = function(id) return itemName[id] end
+itemTooltipHook(ttip, { id = 911 }); itemTooltipHook(ttip, { id = 910 }); itemTooltipHook(ttip, { id = 912 })
+assert(table.concat(tlines, "|") == "Needed for: Martek the Exiled|Needed for: Stick 'Em", table.concat(tlines, "|"))
+C_Item.GetItemNameByID = plainName
+questLog = { { title = "Zone", isHeader = true } }; fire("QUEST_LOG_UPDATE")
+assert(not d1.satchelQuest:IsShown() and not d2.satchelQuest:IsShown(), "quests gone, marks gone")
+C_Container.GetContainerItemInfo = plainInfo
 
 -- quest items leave Quest Items one way: put anywhere else, they never gather back
 local function questSection(b) return bag.inQuestItems[b] == true end

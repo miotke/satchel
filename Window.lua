@@ -194,31 +194,43 @@ local function SetPinned(button, pinned)
 	decoration.satchelPin:SetShown(pinned)
 end
 
--- A border and progress ("1/8") on an item a quest in the log asks for (QuestItems.lua):
--- blue while the quest still wants more, green once it has enough. Made on first use.
--- Blizzard's gold quest border is hidden under it.
-local function SetQuestObjective(visual, fulfilled, required)
+-- Quest items to keep (QuestItems.lua): a blue glow and border, green once an item
+-- objective has enough, with its progress ("1/8") when it has one. Blizzard's gold quest
+-- border is hidden under it. Made on first use.
+local QUEST_BLUE, QUEST_GREEN = { 0.25, 0.6, 1 }, { 0.2, 1, 0.2 }
+
+local function SetQuestNeed(visual, need)
 	local mark = visual.satchelQuest
-	if not fulfilled then
-		if mark then mark:Hide(); visual.satchelQuestText:Hide() end
+	if not need then
+		if mark then mark:Hide(); mark.glow:Hide(); mark.text:Hide() end
 		return
 	end
 	if not mark then
 		mark = visual:CreateTexture(nil, "OVERLAY", nil, 5)
 		mark:SetAllPoints()
 		mark:SetTexture("Interface\\Common\\WhiteIconFrame")
+		mark.glow = visual:CreateTexture(nil, "OVERLAY", nil, 4)
+		mark.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+		mark.glow:SetBlendMode("ADD")
+		mark.glow:SetPoint("CENTER")
+		mark.glow:SetSize(SLOT_SIZE * 1.8, SLOT_SIZE * 1.8)
+		mark.text = visual:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+		mark.text:SetPoint("TOPLEFT", 2, -2)
 		visual.satchelQuest = mark
-		local text = visual:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
-		text:SetPoint("TOPLEFT", 2, -2)
-		visual.satchelQuestText = text
 	end
 	if visual.IconQuestTexture then visual.IconQuestTexture:Hide() end
-	local done = fulfilled >= required
-	if done then mark:SetVertexColor(0.2, 1, 0.2) else mark:SetVertexColor(0.25, 0.6, 1) end
+	local color = need.required and need.fulfilled >= need.required and QUEST_GREEN or QUEST_BLUE
+	mark:SetVertexColor(color[1], color[2], color[3])
+	mark.glow:SetVertexColor(color[1], color[2], color[3])
 	mark:Show()
-	visual.satchelQuestText:SetText(fulfilled .. "/" .. required)
-	if done then visual.satchelQuestText:SetTextColor(0.2, 1, 0.2) else visual.satchelQuestText:SetTextColor(0.25, 0.6, 1) end
-	visual.satchelQuestText:Show()
+	mark.glow:Show()
+	if need.required then
+		mark.text:SetText(need.fulfilled .. "/" .. need.required)
+		mark.text:SetTextColor(color[1], color[2], color[3])
+		mark.text:Show()
+	else
+		mark.text:Hide()
+	end
 end
 
 -- The new-item glow, drawn by Satchel from the client's new-item flag: Blizzard's own glow
@@ -276,7 +288,7 @@ function Window:UpdateButton(button)
 			visual:UpdateQuestItem(false)
 		end
 	end
-	SetQuestObjective(visual, ns.QuestObjective(info and info.hyperlink))
+	SetQuestNeed(visual, info and ns.QuestNeed((info.hyperlink or ""):match("|h%[(.-)%]|h"), info.itemID))
 	if visual.SetMatchesSearch then visual:SetMatchesSearch(not (info and info.isFiltered)) end
 	if visual.SetReadable then visual:SetReadable(info and info.isReadable) end
 end
@@ -470,6 +482,10 @@ local QUEST_LABEL = "Quest Items"
 -- itemID -> whether it is a quest item. An item's quest status doesn't change, so each is
 -- looked up once per session.
 local questItems = {}
+
+function ns.IsQuestItemID(itemID)
+	return questItems[itemID] == true
+end
 
 -- Called whenever the player puts an item somewhere: a quest item then never goes back.
 function ns.LeaveQuestItems(itemID)

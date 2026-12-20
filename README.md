@@ -49,9 +49,15 @@ Below the bank's slots is a row of bank tabs. Each tab after the first holds one
 
 Each time you visit a banker, Satchel saves a copy of your bank for that character. Away from the bank, open it with the bag button next to Sort, or `/satchel bank`. It's read-only: hover for tooltips, shift-click to link, and search to find an item. The footer shows how old the copy is.
 
-### Quest items
+### Quest items to keep
 
-Items a quest in your log asks for get a blue border and your progress in the corner, like `1/8`. Once you have enough, they turn green. Drop the quest and the mark goes away. Items a quest only mentions, like a letter to deliver, aren't marked. Turn it off in the gear menu with **Highlight items for your quests**, or with `/satchel questitems`.
+Quest items your quests still need glow blue, so anything without the glow is safe to delete. Hover one to see which quest needs it. Satchel finds them in your quest log:
+
+- Items you collect, like 8 Smuggled Goods, also show your progress (`1/8`) and turn green once you have enough.
+- Items a quest has you use, like a spear or a whistle.
+- Items you deliver, like a letter, when the quest's text names them.
+
+Abandon or finish the quest and the glow goes away. Turn it off in the gear menu with **Highlight items for your quests**, or with `/satchel questitems`.
 
 ### Item counts
 
