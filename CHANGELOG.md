@@ -1,5 +1,9 @@
 # Satchel
 
+## v0.3.8
+
+- **Quest items to keep glow.** Quest items your quests still need glow blue, so anything without the glow is safe to delete. Hover one to see which quest needs it. Satchel now also finds items a quest has you use, like a spear, and items you deliver, like a letter.
+
 ## v0.3.7
 
 - Items for your quests are marked in blue now, and the game's gold quest border no longer shows under the mark.
