@@ -130,6 +130,17 @@ ns.On("PLAYER_LOGIN", function()
 	ns.backpack = backpack
 	ns.CreateBagSlots(backpack)
 	HideBlizzardBags()
+	-- Every carried slot gets its button before combat can start (Window:Button), including
+	-- bags whose section is switched off, since that can change in combat.
+	local carried = {}
+	for bag = 0, NUM_BAG_SLOTS or 4 do carried[#carried + 1] = bag end
+	if ns.REAGENT then carried[#carried + 1] = ns.REAGENT end
+	if ns.KEYRING then carried[#carried + 1] = ns.KEYRING end
+	local function Prepare() backpack:Prepare(carried) end
+	Prepare()
+	for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "BAG_CONTAINER_UPDATE", "PLAYER_REGEN_ENABLED" }) do
+		ns.On(event, Prepare)
+	end
 	-- A bag equipped, swapped or taken off, or its free slots changed.
 	for _, event in ipairs({ "BAG_CONTAINER_UPDATE", "BAG_UPDATE_DELAYED" }) do
 		ns.On(event, function()

@@ -478,4 +478,21 @@ assert(not ns.db.questItemsOut[903] and questSection(q903), "quest to quest stay
 -- non-quest items are never recorded
 ns.Categories.Assign(444, 2); ns.Categories.Assign(444, nil); assert(not ns.db.questItemsOut[444])
 
+-- item buttons are never made in combat, which would taint them: carried slots have theirs
+-- before the first open, and slots gained in combat get one when it ends
+do
+  local ns2, first = {}, #frames + 1
+  for _, f in ipairs{"Core","Categories","Window","Bags","BagSlots","BankTabs","Bank","BankCache","ItemCounts","QuestItems","Perf"} do assert(loadfile(arg[1].."/"..f..".lua"))("Satchel", ns2) end
+  local events2 = frames[first + 1]
+  local function fire2(e, ...) events2._scripts.OnEvent(events2, e, ...); flush() end
+  fire2("ADDON_LOADED", "Satchel"); fire2("PLAYER_LOGIN")
+  InCombatLockdown = function() return true end
+  local before = created; ns2.backpack:SetShown(true)
+  assert(ns2.backpack.buttons[0][1]:IsShown(), "slots show in combat")
+  for i = before + 1, created do assert(not (frames[i]._name or ""):match("^SatchelItem"), "item button made in combat") end
+  slots[1] = slots[1] + 2; fire2("BAG_UPDATE_DELAYED")
+  assert(ns2.backpack.buttons[1][slots[1]] == nil, "no button in combat")
+  InCombatLockdown = function() return false end; fire2("PLAYER_REGEN_ENABLED")
+  assert(ns2.backpack.buttons[1][slots[1]]:IsShown(), "button once combat ends")
+end
 print("ok", created)

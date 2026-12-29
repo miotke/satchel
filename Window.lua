@@ -53,14 +53,13 @@ function ns.RefreshAll()
 end
 
 -- Blizzard's buttons find their bag through their parent, so each bag gets a holder frame
--- whose ID is the bag. Forever's Initialize also asks it IsCombinedBagContainer.
+-- whose ID is the bag.
 function Window:Holder(bag)
 	local holder = self.holders[bag]
 	if not holder then
 		holder = CreateFrame("Frame", nil, self.content)
 		holder:SetAllPoints(self.content)
 		holder:SetID(bag)
-		holder.IsCombinedBagContainer = function() return false end
 		holder.window = self
 		self.holders[bag] = holder
 		self.buttons[bag] = {}
@@ -133,23 +132,32 @@ local function SilenceBlizzardGlows(button)
 	end
 end
 
+-- Not through Blizzard's Initialize: it writes fields such as isExtended, which from add-on
+-- code are tainted, and retail's click handler already reads that one. SetBagID goes through
+-- an attribute, so the bag it stores stays clean.
 local function NewItemButton(name, holder, bag, slot)
 	local button = CreateFrame("ItemButton", name, holder, "ContainerFrameItemButtonTemplate")
 	button:SetSize(SLOT_SIZE, SLOT_SIZE)
 	button:SetID(slot)
-	-- Retail takes (bag, slot); Forever takes (container, bag, slot).
-	if button.Initialize then button:Initialize(holder, bag, slot) end
+	if button.SetBagID then button:SetBagID(bag) end
 	return button
 end
 
 -- Each slot is two of Blizzard's buttons. The one on top takes clicks, and Satchel never
--- writes to it beyond Initialize and SetHasItem: the drawing calls set fields that its click
--- handler reads, and a field written by add-on code taints the click, so Blizzard blocks
--- using the item. The decoration underneath, which ignores the mouse, shows the item.
+-- writes to it beyond SetHasItem: the drawing calls set fields that its click handler reads,
+-- and a field written by add-on code taints the click, so Blizzard blocks using the item. The
+-- decoration underneath, which ignores the mouse, shows the item.
+--
+-- A button made in combat is tainted for good, and using a consumable from it is blocked until
+-- a reload. So in combat a slot without a button gets none (nil) until combat ends.
 function Window:Button(bag, slot)
 	local holder = self:Holder(bag)
 	local button = self.buttons[bag][slot]
 	if button then return button end
+	if InCombatLockdown() then
+		self.missingButtons = true
+		return nil
+	end
 
 	buttonCount = buttonCount + 1
 	local name = "SatchelItem" .. buttonCount
@@ -178,6 +186,15 @@ function Window:Button(bag, slot)
 	button.satchelBag, button.satchelSlot = bag, slot
 	self.buttons[bag][slot] = button
 	return button
+end
+
+-- Makes the buttons for every slot of these bags ahead of time, so that opening the window
+-- for the first time in combat has them.
+function Window:Prepare(bags)
+	if InCombatLockdown() then return end
+	for _, bag in ipairs(bags) do
+		for slot = 1, C_Container.GetContainerNumSlots(bag) do self:Button(bag, slot) end
+	end
 end
 
 -- The decoration's pin mark, made the first time a pinned item shows in its slot.
@@ -517,14 +534,16 @@ function Window:Groups()
 			used[bag] = slots
 			for slot = 1, slots do
 				local button = self:Button(bag, slot)
-				local itemID = C_Container.GetContainerItemID(bag, slot)
-				itemOf[button] = itemID
-				local id = ns.Categories.Of(itemID)
-				local target = id and byKey[ns.Categories.Key(id)] or group
-				if not id and quest and itemID and IsQuestItem(itemID, bag, slot) and not ns.db.questItemsOut[itemID] then
-					target = quest
+				if button then
+					local itemID = C_Container.GetContainerItemID(bag, slot)
+					itemOf[button] = itemID
+					local id = ns.Categories.Of(itemID)
+					local target = id and byKey[ns.Categories.Key(id)] or group
+					if not id and quest and itemID and IsQuestItem(itemID, bag, slot) and not ns.db.questItemsOut[itemID] then
+						target = quest
+					end
+					table.insert(target.buttons, button)
 				end
-				table.insert(target.buttons, button)
 			end
 		end
 	end
@@ -832,6 +851,15 @@ ns.On("PLAYER_LOGIN", function()
 		if slot then EachShown("UpdateSlot", bag, slot) end
 	end)
 	ns.On("PLAYER_MONEY", function() EachShown("UpdateFooter") end)
+	-- Slots that got no button in combat get one now.
+	ns.On("PLAYER_REGEN_ENABLED", function()
+		for _, window in ipairs(ns.windows) do
+			if window.missingButtons then
+				window.missingButtons = nil
+				window:Refresh()
+			end
+		end
+	end)
 	ns.On("BAG_UPDATE_COOLDOWN", ScheduleAll("cooldowns"))
 	for _, event in ipairs({ "INVENTORY_SEARCH_UPDATE", "BAG_NEW_ITEMS_UPDATED", "QUEST_ACCEPTED" }) do
 		ns.On(event, ScheduleAll("update"))
