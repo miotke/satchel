@@ -1,5 +1,9 @@
 # Satchel
 
+## v0.3.10
+
+- **Leftover quest items glow red.** If you turned in or abandoned a quest and its item is still in your bags, it now glows red so you know you can delete it. This replaces the blue and green marks and the `1/8` progress on items you still need. Turn it off in the gear menu or with `/satchel questitems`.
+
 ## v0.3.9
 
 - **Consumables blocked after combat.** Opening your bags for the first time in combat could leave items giving "Satchel has been blocked from an action only available to the Blizzard UI" until you reloaded. Bag slots are now set up before combat.
