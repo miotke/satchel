@@ -1,39 +1,36 @@
--- Quest items to keep: anything a quest in the log still needs. Forever's quest items say
--- nothing about their quest (C_Container.GetContainerItemQuestInfo gives no questID), so
--- Satchel finds the link three ways, from the quest log:
---   item objectives   "1/8 Smuggled Goods": by name, with progress
+-- Leftover quest items: bound quest items that no quest in the log needs any more, because it
+-- was turned in or abandoned. Forever's quest items don't say which quest they belong to, so
+-- Satchel looks for each one in the quest log:
+--   item objectives   "1/8 Smuggled Goods": by name
 --   usable items      GetQuestLogSpecialItemInfo: the spear, the call
 --   the quest's text  delivery items, which the text names loosely ("Fizzle's Letter" for
---                     Fizzle Brassbolts' Letter), so only quest items are matched this way
--- Each only adds a highlight, so a loose match costs a mark, never a deleted item.
+--                     Fizzle Brassbolts' Letter)
+-- The mark invites deleting the item, so every doubt leaves it unmarked: a missed leftover
+-- costs a bag slot, a wrong mark costs a quest.
 
 local _, ns = ...
 
--- item name -> { quests = { title, ... }, fulfilled, required }, from objectives and usable items.
-local byName = {}
--- { { title, words = { [word] = true } } } per quest in the log, for delivery items.
+-- item name -> true, from objectives and usable items.
+local needed = {}
+-- One word set per quest in the log, for delivery items.
 local questWords = {}
 -- questID -> its text's word set. A quest's text never changes, so it is read once.
 local textCache = {}
--- item name -> its needs or false, from the quest text; cleared when the log changes.
-local textMatches = {}
+-- itemID -> whether it was last drawn as left over, for its tooltip.
+local leftovers = {}
+-- itemID -> whether its tooltip says it begins a quest.
+local starters = {}
+-- Whether every quest in the log has been read. Until then nothing is left over.
+local ready = false
 local signature = ""
 
-local STOP_WORDS = { the = true, ["of"] = true, ["and"] = true, a = true, an = true }
+local STOP_WORDS = { the = true, ["and"] = true }
 
 local function Words(text)
 	local set = {}
 	text = text:lower():gsub("'s%f[%A]", ""):gsub("'", "")
 	for word in text:gmatch("%a+") do set[word] = true end
 	return set
-end
-
-local function NameWords(name)
-	local list = {}
-	for word in pairs(Words(name)) do
-		if #word >= 3 and not STOP_WORDS[word] then list[#list + 1] = word end
-	end
-	return list
 end
 
 local function ObjectiveName(text)
@@ -49,112 +46,131 @@ local function QuestText(questID)
 	log.SetSelectedQuest(questID)
 	local description, objectives = GetQuestLogQuestText()
 	if selected then log.SetSelectedQuest(selected) end
-	textCache[questID] = Words((description or "") .. " " .. (objectives or ""))
+	local text = (description or "") .. " " .. (objectives or "")
+	-- Not loaded yet: try again on the next log update.
+	if not text:find("%S") then return nil end
+	textCache[questID] = Words(text)
 	return textCache[questID]
 end
 
-local function Need(found, name, title)
-	local need = found[name]
-	if not need then
-		need = { quests = {} }
-		found[name] = need
-	end
-	for _, known in ipairs(need.quests) do
-		if known == title then return need end
-	end
-	need.quests[#need.quests + 1] = title
-	return need
-end
-
 -- Returns whether anything a window draws changed.
-local function Rebuild()
-	local found, words, parts = {}, {}, {}
+local function Rebuild(loaded)
+	local names, words, parts = {}, {}, {}
 	local log = C_QuestLog
-	if log and log.GetNumQuestLogEntries then
-		for index = 1, log.GetNumQuestLogEntries() do
+	local complete = loaded and log ~= nil and log.GetNumQuestLogEntries ~= nil
+	if complete then
+		local entries, total = log.GetNumQuestLogEntries()
+		local quests, collapsed = 0, false
+		for index = 1, entries do
 			local quest = log.GetInfo(index)
-			if quest and not quest.isHeader and quest.questID then
-				local title = quest.title or ""
+			if quest and quest.isHeader then
+				collapsed = collapsed or quest.isCollapsed
+			elseif quest and quest.questID then
+				quests = quests + 1
 				parts[#parts + 1] = quest.questID
+				words[#words + 1] = Words(quest.title or "")
 				for _, objective in ipairs(log.GetQuestObjectives(quest.questID) or {}) do
-					if objective.type == "item" and objective.text then
-						local need = Need(found, ObjectiveName(objective.text), title)
-						local fulfilled, required = objective.numFulfilled or 0, objective.numRequired or 1
-						-- Two quests wanting one item: show the one still short of it.
-						if not need.required or need.fulfilled >= need.required then
-							need.fulfilled, need.required = fulfilled, required
-						end
-						parts[#parts + 1] = fulfilled .. "/" .. required
+					local name = ObjectiveName(objective.text or "")
+					words[#words + 1] = Words(name)
+					if objective.type == "item" then
+						names[name] = true
+						parts[#parts + 1] = name
+						-- "0/8 " until the client has loaded the item's name.
+						if not name:find("[^%d%s%p]") then complete = false end
 					end
 				end
 				local link = GetQuestLogSpecialItemInfo and GetQuestLogSpecialItemInfo(index)
 				local name = link and link:match("|h%[(.-)%]|h")
-				if name then Need(found, name, title) end
+				if name then
+					names[name] = true
+					parts[#parts + 1] = name
+				end
 				local text = QuestText(quest.questID)
-				if text then words[#words + 1] = { title = title, words = text } end
+				if text then
+					words[#words + 1] = text
+				elseif not quest.isHidden then
+					complete = false
+				end
 			end
 		end
+		-- Quests under a collapsed header may not be listed.
+		if collapsed and total and quests < total then complete = false end
 	end
-	byName, questWords, textMatches = found, words, {}
+	needed, questWords, ready = names, words, complete
+	parts[#parts + 1] = tostring(complete)
 	local new = table.concat(parts, ";")
 	if new == signature then return false end
 	signature = new
+	leftovers = {}
 	return true
 end
 
--- A delivery item: every word of its name in the quest's text, or all but one for names of
--- three words or more.
-local function TextMatch(name)
-	local known = textMatches[name]
-	if known ~= nil then return known or nil end
-	local wanted = NameWords(name)
-	local need = false
-	if #wanted > 0 then
-		for _, quest in ipairs(questWords) do
-			local hits = 0
-			for _, word in ipairs(wanted) do
-				if quest.words[word] then hits = hits + 1 end
-			end
-			if hits == #wanted or (#wanted >= 3 and hits >= #wanted - 1) then
-				need = need or { quests = {} }
-				need.quests[#need.quests + 1] = quest.title
-			end
-		end
+-- Whether a quest's text may mean this item: it has at least half the words of its name.
+-- A name with no words Satchel can read (another alphabet) always may.
+local function Mentioned(name)
+	local wanted = {}
+	for word in pairs(Words(name)) do
+		if #word >= 3 and not STOP_WORDS[word] then wanted[#wanted + 1] = word end
 	end
-	textMatches[name] = need
-	return need or nil
+	if #wanted == 0 then return true end
+	for _, words in ipairs(questWords) do
+		local hits = 0
+		for _, word in ipairs(wanted) do
+			if words[word] then hits = hits + 1 end
+		end
+		if hits * 2 >= #wanted then return true end
+	end
+	return false
 end
 
-local function IsQuestClass(itemID)
+local function BeginsQuest(itemID, bag, slot)
+	if starters[itemID] ~= nil then return starters[itemID] end
+	local data = ITEM_STARTS_QUEST and C_TooltipInfo and C_TooltipInfo.GetBagItem(bag, slot)
+	if not data then return false end
+	local begins = false
+	for _, line in ipairs(data.lines or {}) do
+		if line.leftText == ITEM_STARTS_QUEST then begins = true end
+	end
+	starters[itemID] = begins
+	return begins
+end
+
+local function IsLeftover(info, quest, bag, slot)
+	local itemID = info.itemID
+	-- Only items that begin a quest have a questID: left over once that quest is done.
+	if quest.questID then
+		return not quest.isActive and C_QuestLog.IsQuestFlaggedCompleted(quest.questID)
+	end
 	local _, _, _, _, _, classID = C_Item.GetItemInfoInstant(itemID)
-	return classID == (Enum.ItemClass and Enum.ItemClass.Questitem or 12)
+	if not quest.isQuestItem and classID ~= (Enum.ItemClass and Enum.ItemClass.Questitem or 12) then return false end
+	-- Quest items that don't bind can be traded or kept for repeatable turn-ins.
+	local bind = select(14, C_Item.GetItemInfo(itemID))
+	if not bind or bind == 0 then return false end
+	local name = (info.hyperlink or ""):match("|h%[(.-)%]|h")
+	if not name or name == "" or needed[name] or Mentioned(name) then return false end
+	return not BeginsQuest(itemID, bag, slot)
 end
 
--- What the quests in the log need of an item, or nil: { quests, fulfilled, required }, the
--- last two only for item objectives.
-function ns.QuestNeed(name, itemID)
-	if not ns.db.questHighlight or not name or name == "" then return nil end
-	local need = byName[name]
-	if need then return need end
-	if itemID and (ns.IsQuestItemID(itemID) or IsQuestClass(itemID)) then return TextMatch(name) end
+-- info and quest are the slot's GetContainerItemInfo and GetContainerItemQuestInfo.
+function ns.IsQuestLeftover(info, quest, bag, slot)
+	if not ns.db.questHighlight or not ready then return false end
+	local leftover = IsLeftover(info, quest, bag, slot)
+	leftovers[info.itemID] = leftover
+	return leftover
 end
 
 local function AddTooltipLines(tooltip, itemID)
-	if not itemID then return end
-	local need = ns.QuestNeed(C_Item.GetItemNameByID(itemID), itemID)
-	if not need then return end
-	for _, title in ipairs(need.quests) do
-		tooltip:AddLine("Needed for: " .. title, 0.35, 0.7, 1)
+	if itemID and ns.db.questHighlight and leftovers[itemID] then
+		tooltip:AddLine("No quest in your log needs this", 1, 0.3, 0.3)
 	end
 end
 
--- The quest log loads a moment after login and changes with each objective's progress;
--- QUEST_LOG_UPDATE fires often, so windows redraw only when a quest or objective changed.
+-- The quest log loads a moment after login, and QUEST_LOG_UPDATE says when. It fires often
+-- after that, so windows redraw only when a quest or what it asks for changed.
 ns.On("PLAYER_LOGIN", function()
-	Rebuild()
 	for _, event in ipairs({ "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_REMOVED" }) do
 		pcall(ns.On, event, function()
-			if Rebuild() then ns.UpdateAllWindows() end
+			if Rebuild(ready or event == "QUEST_LOG_UPDATE") then ns.UpdateAllWindows() end
 		end)
 	end
 	if TooltipDataProcessor and Enum.TooltipDataType then

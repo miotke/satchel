@@ -211,43 +211,30 @@ local function SetPinned(button, pinned)
 	decoration.satchelPin:SetShown(pinned)
 end
 
--- Quest items to keep (QuestItems.lua): a blue glow and border, green once an item
--- objective has enough, with its progress ("1/8") when it has one. Blizzard's gold quest
+-- A red glow and border on a leftover quest item (QuestItems.lua). Blizzard's gold quest
 -- border is hidden under it. Made on first use.
-local QUEST_BLUE, QUEST_GREEN = { 0.25, 0.6, 1 }, { 0.2, 1, 0.2 }
-
-local function SetQuestNeed(visual, need)
+local function SetQuestLeftover(visual, leftover)
 	local mark = visual.satchelQuest
-	if not need then
-		if mark then mark:Hide(); mark.glow:Hide(); mark.text:Hide() end
+	if not leftover then
+		if mark then mark:Hide(); mark.glow:Hide() end
 		return
 	end
 	if not mark then
 		mark = visual:CreateTexture(nil, "OVERLAY", nil, 5)
 		mark:SetAllPoints()
 		mark:SetTexture("Interface\\Common\\WhiteIconFrame")
+		mark:SetVertexColor(1, 0.15, 0.15)
 		mark.glow = visual:CreateTexture(nil, "OVERLAY", nil, 4)
 		mark.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
 		mark.glow:SetBlendMode("ADD")
 		mark.glow:SetPoint("CENTER")
 		mark.glow:SetSize(SLOT_SIZE * 1.8, SLOT_SIZE * 1.8)
-		mark.text = visual:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
-		mark.text:SetPoint("TOPLEFT", 2, -2)
+		mark.glow:SetVertexColor(1, 0.15, 0.15)
 		visual.satchelQuest = mark
 	end
 	if visual.IconQuestTexture then visual.IconQuestTexture:Hide() end
-	local color = need.required and need.fulfilled >= need.required and QUEST_GREEN or QUEST_BLUE
-	mark:SetVertexColor(color[1], color[2], color[3])
-	mark.glow:SetVertexColor(color[1], color[2], color[3])
 	mark:Show()
 	mark.glow:Show()
-	if need.required then
-		mark.text:SetText(need.fulfilled .. "/" .. need.required)
-		mark.text:SetTextColor(color[1], color[2], color[3])
-		mark.text:Show()
-	else
-		mark.text:Hide()
-	end
 end
 
 -- The new-item glow, drawn by Satchel from the client's new-item flag: Blizzard's own glow
@@ -297,15 +284,15 @@ function Window:UpdateButton(button)
 	if visual.UpdateCooldown then visual:UpdateCooldown(texture) end
 	SetNewItem(visual, info and C_NewItems and C_NewItems.IsNewItem(bag, slot), info and info.quality)
 	if visual.UpdateJunkItem then visual:UpdateJunkItem(info and info.quality, info and info.hasNoValue) end
+	local quest = info and C_Container.GetContainerItemQuestInfo(bag, slot)
 	if visual.UpdateQuestItem then
-		if info then
-			local quest = C_Container.GetContainerItemQuestInfo(bag, slot)
+		if quest then
 			visual:UpdateQuestItem(quest.isQuestItem, quest.questID, quest.isActive)
 		else
 			visual:UpdateQuestItem(false)
 		end
 	end
-	SetQuestNeed(visual, info and ns.QuestNeed((info.hyperlink or ""):match("|h%[(.-)%]|h"), info.itemID))
+	SetQuestLeftover(visual, quest and ns.IsQuestLeftover(info, quest, bag, slot))
 	if visual.SetMatchesSearch then visual:SetMatchesSearch(not (info and info.isFiltered)) end
 	if visual.SetReadable then visual:SetReadable(info and info.isReadable) end
 end
@@ -499,10 +486,6 @@ local QUEST_LABEL = "Quest Items"
 -- itemID -> whether it is a quest item. An item's quest status doesn't change, so each is
 -- looked up once per session.
 local questItems = {}
-
-function ns.IsQuestItemID(itemID)
-	return questItems[itemID] == true
-end
 
 -- Called whenever the player puts an item somewhere: a quest item then never goes back.
 function ns.LeaveQuestItems(itemID)
